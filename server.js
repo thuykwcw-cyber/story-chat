@@ -31,41 +31,94 @@ function limit(req, res, next) {
 app.post("/api/chat", limit, async (req, res) => {
   const prompt = String(req.body?.prompt || "").slice(0, 30000);
   if (!prompt) return res.status(400).json({ error: "empty prompt" });
-  try {
-    const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": KEY },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: { maxOutputTokens: 600, temperature: 0.9 },
-        }),
-      }
-    );
-    if (!r.ok) { console.error(r.status, await r.text()); return res.status(502).json({ error: "AI request failed" }); }
-    const j = await r.json();
-    const text = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\n");
-    res.json({ text: text || "Narrator: ..." });
-  } catch (e) {
-    console.error(e.message);
-    res.status(502).json({ error: "AI request failed" });
+  const models = [MODEL, ...(process.env.GEMINI_FALLBACKS || "gemini-3.7-flash,gemini-3.6-flash").split(",")]
+    .map(m => m.trim()).filter((m, i, l) => m && l.indexOf(m) === i);
+  for (const m of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": KEY },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: { maxOutputTokens: 600, temperature: 0.9 },
+            }),
+          }
+        );
+        if (r.ok) {
+          const j = await r.json();
+          const text = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\n");
+          return res.json({ text: text || "Narrator: ..." });
+        }
+        console.error(m, r.status, (await r.text()).slice(0, 300));
+        if (r.status === 503 || r.status === 429) await new Promise(ok => setTimeout(ok, 1500)); // busy: retry
+        else break; // other error (e.g. 404 wrong model): next model
+      } catch (e) { console.error(e.message); }
+    }
   }
+  res.status(502).json({ error: "AI is busy, try again" });
 });
 
-// --- community characters (JSON file; swap for a real database later) ---
-const load = () => { try { return JSON.parse(fs.readFileSync(DB_FILE, "utf8")); } catch { return []; } };
-const store = l => { fs.mkdirSync(path.dirname(DB_FILE), { recursive: true }); fs.writeFileSync(DB_FILE, JSON.stringify(l, null, 1)); };
+// --- characters: public, posted directly. Upstash Redis if configured (permanent), else JSON file ---
+const UR = process.env.UPSTASH_REDIS_REST_URL, UT = process.env.UPSTASH_REDIS_REST_TOKEN;
+const redis = async cmd => {
+  const r = await fetch(UR, { method: "POST", headers: { Authorization: `Bearer ${UT}`, "Content-Type": "application/json" }, body: JSON.stringify(cmd) });
+  return (await r.json()).result;
+};
 const clip = (v, n) => String(v ?? "").slice(0, n);
+const hash = o => crypto.createHash("sha256").update(String(o || "")).digest("hex").slice(0, 32);
+const writeFile = l => { fs.mkdirSync(path.dirname(DB_FILE), { recursive: true }); fs.writeFileSync(DB_FILE, JSON.stringify(l)); };
+async function all() {
+  if (UR) { const f = (await redis(["HGETALL", "chars2"])) || []; const o = []; for (let i = 1; i < f.length; i += 2) { try { o.push(JSON.parse(f[i])); } catch {} } return o; }
+  try { return JSON.parse(fs.readFileSync(DB_FILE, "utf8")); } catch { return []; }
+}
+async function put(c) { if (UR) return redis(["HSET", "chars2", c.id, JSON.stringify(c)]); writeFile([...(await all()).filter(x => x.id !== c.id), c]); }
+async function del(id) { if (UR) return redis(["HDEL", "chars2", id]); writeFile((await all()).filter(x => x.id !== id)); }
+function clean(b) {
+  const img = String(b.img || ""), color = String(b.color || "");
+  return { name: clip(b.name, 40), emoji: clip(b.emoji, 8), persona: clip(b.persona, 1000), back: clip(b.back, 1500),
+    img: img.startsWith("data:image/") && img.length <= 40000 ? img : "", color: /^#[0-9a-f]{6}$/i.test(color) ? color : "" };
+}
+const owner = req => { const o = req.get("x-owner"); return o && o.length >= 8 ? hash(o) : null; };
 
-app.get("/api/characters", (_req, res) => res.json(load().sort((a, b) => b.at - a.at).slice(0, 200)));
-app.post("/api/characters", limit, (req, res) => {
-  const b = req.body || {};
-  if (!b.name || !b.persona) return res.status(400).json({ error: "name and persona required" });
-  const l = load();
-  l.push({ id: crypto.randomUUID(), name: clip(b.name, 40), emoji: clip(b.emoji, 8),
-           persona: clip(b.persona, 1000), back: clip(b.back, 1500), at: Date.now() });
-  store(l); res.json({ ok: true });
+app.get("/api/characters", async (req, res) => {
+  try {
+    const me = owner(req);
+    res.json((await all()).sort((a, b) => b.at - a.at).slice(0, 300).map(({ owner: o, ...c }) => ({ ...c, mine: !!me && o === me })));
+  } catch (e) { console.error(e.message); res.json([]); }
+});
+app.post("/api/characters", limit, async (req, res) => {
+  const me = owner(req), c = clean(req.body || {});
+  if (!me) return res.status(400).json({ error: "no owner" });
+  if (!c.name.trim() || !c.persona.trim()) return res.status(400).json({ error: "name and persona required" });
+  try {
+    if ((await all()).length >= 500) return res.status(429).json({ error: "full" });
+    const id = crypto.randomUUID();
+    await put({ id, ...c, owner: me, at: Date.now() });
+    res.json({ ok: true, id });
+  } catch (e) { console.error(e.message); res.status(500).json({ error: "save failed" }); }
+});
+app.put("/api/characters/:id", limit, async (req, res) => {
+  const me = owner(req);
+  try {
+    const ex = (await all()).find(x => x.id === req.params.id);
+    if (!ex) return res.status(404).json({ error: "not found" });
+    if (!me || ex.owner !== me) return res.status(403).json({ error: "not yours" });
+    await put({ ...ex, ...clean(req.body || {}) });
+    res.json({ ok: true });
+  } catch (e) { console.error(e.message); res.status(500).json({ error: "save failed" }); }
+});
+app.delete("/api/characters/:id", limit, async (req, res) => {
+  const me = owner(req);
+  try {
+    const ex = (await all()).find(x => x.id === req.params.id);
+    if (!ex) return res.json({ ok: true });
+    if (!me || ex.owner !== me) return res.status(403).json({ error: "not yours" });
+    await del(ex.id);
+    res.json({ ok: true });
+  } catch (e) { console.error(e.message); res.status(500).json({ error: "delete failed" }); }
 });
 
 app.listen(PORT, () => console.log(`StoryChat running: http://localhost:${PORT}`));
