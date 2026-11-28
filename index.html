@@ -45,13 +45,24 @@ textarea{min-height:84px;resize:vertical}label{font-size:13px;color:var(--mut)}
 .act{color:var(--mut);opacity:.9;font-style:italic;font-weight:400}
 .say{font-weight:700;color:var(--tx)}
 .bar textarea{margin:0;height:46px;min-height:46px;resize:none}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.gc{background:var(--card);border:1px solid var(--bd);border-radius:14px;overflow:hidden;cursor:pointer}
+.gi{aspect-ratio:1/1;display:grid;place-items:center;font-size:56px;overflow:hidden}.gi img,.hero img{width:100%;height:100%;object-fit:cover}
+.gn{padding:9px 10px;font-weight:600;text-align:center;font-size:15px}
+.hero{aspect-ratio:1/1;width:100%;border-radius:16px;overflow:hidden;display:grid;place-items:center;font-size:90px}
+button.bl{display:block;width:100%;background:#1d4f91;color:#fff;border:0;border-radius:14px;padding:16px;font-size:17px;font-weight:600;margin:18px 0 8px}
+nav button.plus b{background:var(--ac);color:#fff;border-radius:50%;width:40px;height:40px;line-height:40px;margin:-14px auto 2px;font-size:24px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+nav button.plus{color:var(--ac)}
+.love{display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0}
+.lb{flex:1;height:9px;background:var(--bd);border-radius:99px;overflow:hidden}.lb i{display:block;height:100%;background:linear-gradient(90deg,#f7a8c4,#e0457b);border-radius:99px;transition:width .5s}
+.turn.nar .txt{background:color-mix(in srgb,var(--ac) 9%,transparent);border-radius:12px;padding:10px 12px;text-align:left}
 </style></head><body>
 <div id="app"></div><nav id="nav"></nav>
 <script>
 const uid=()=>Math.random().toString(36).slice(2,10);
 const EMOJI=["🧙","🧛","🕵️","🐉","🤖","👸","🦊","🧚","👽","🏴‍☠️","🧟","🎭","🙂","😎"];
 const COLORS=["#6c4cf1","#e0457b","#0f9d8a","#e8750f","#2f7de1","#8a5a2b","#c0392b","#3d8b3d"];
-let S={stories:[],chats:{},mem:{},last:{},theme:"#6c4cf1",profile:{name:"",emoji:"🙂",color:"#6c4cf1",bio:""},owner:""},tab="chars",ui={},chars=[],busy=false;
+let S={stories:[],chats:{},mem:{},last:{},love:{},ld:{},theme:"#6c4cf1",profile:{name:"",emoji:"🙂",color:"#6c4cf1",bio:""},owner:""},tab="chars",ui={},chars=[],full={},busy=false;
 try{const r=localStorage.getItem("storychat");if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
 if(!S.owner)S.owner=(crypto.randomUUID?crypto.randomUUID():uid()+uid()+uid());
 const save=()=>{try{localStorage.setItem("storychat",JSON.stringify(S))}catch(e){}};
@@ -63,35 +74,45 @@ const sw=(a,cur)=>COLORS.map(k=>`<button class="sw ${cur===k?"on":""}" style="ba
 const emo=(a,cur)=>EMOJI.map(e=>`<button class="chip ${cur===e?"on":""}" data-a="${a}" data-e="${e}">${e}</button>`).join("");
 function applyTheme(){const r=document.documentElement.style,c=S.theme;r.setProperty("--ac",c);r.setProperty("--me",c);r.setProperty("--ac2","color-mix(in srgb,"+c+" 18%,var(--bg))")}
 async function api(p,m="GET",b){const r=await fetch(p,{method:m,headers:{"Content-Type":"application/json","x-owner":S.owner},body:b?JSON.stringify(b):undefined});if(!r.ok)throw{code:r.status};return r.json()}
-async function loadChars(){try{chars=await api("/api/characters")}catch(e){}if((tab==="chars"||tab==="hist")&&!ui.edit)render()}
-const story=id=>{if(String(id).startsWith("c:")){const c=chars.find(x=>x.id===id.slice(2));return c&&{id,title:c.name,premise:c.scenario||"Trò chuyện và nhập vai tự nhiên theo đúng tính cách nhân vật.",opening:c.opening||"",cast:[c.id]}}return S.stories.find(x=>x.id===id)};
-async function openChat(id){await loadChars();if(!S.profile.name.trim()){const n=prompt("Tên của bạn là gì? (để nhân vật gọi bạn)");if(n&&n.trim()){S.profile.name=n.trim();save()}}if(!String(id).startsWith("c:")&&!story(id))return;let sid=id;const s=story(sid);if(!s)return alert("Không tìm thấy nhân vật.");tab="chat";ui={sid};
- if(!S.chats[sid]?.length){S.chats[sid]=[];if(s.opening.trim())S.chats[sid].push({who:s.cast.length&&String(sid).startsWith("c:")?s.title:"Narrator",text:s.opening.trim()})}
- render();if(!S.chats[sid].length)ask(s)}
-const fx=t=>String(t).split(/(\*[^*]+\*|"[^"]+"|“[^”]+”)/).map(p=>p[0]==="*"&&p.length>2?`<span class="act">${esc(p.slice(1,-1))}</span>`:/^["“]/.test(p)&&p.length>2?`<span class="say">${esc(p)}</span>`:esc(p)).join("");
+async function loadChars(){try{chars=await api("/api/characters")}catch(e){}if(tab==="chars"&&!ui.edit&&!ui.view&&$("#grid"))$("#grid").innerHTML=grid();else if((tab==="chars"&&ui.view)||tab==="hist")render()}
+const story=id=>{if(String(id).startsWith("c:")){const c=chars.find(x=>x.id===id.slice(2));return c&&{id,title:c.name,premise:c.scenario||"Trò chuyện và nhập vai tự nhiên theo đúng tính cách nhân vật.",opening:c.opening||"",scene:c.scenario||"",cast:[c.id]}}return S.stories.find(x=>x.id===id)};
+async function openChat(id){await loadChars();
+ if(!S.profile.name.trim()){const n=prompt("Tên của bạn là gì? (để nhân vật gọi bạn)");if(n&&n.trim()){S.profile.name=n.trim();save()}}
+ const s=story(id);if(!s)return alert("Không tìm thấy nhân vật.");tab="chat";ui={sid:id};let need=false;
+ if(!S.chats[id]?.length){S.chats[id]=[];const isC=String(id).startsWith("c:");if(isC){S.love[id]=15;S.ld[id]=0}
+  if(s.scene&&s.scene.trim())S.chats[id].push({who:"Narrator",text:s.scene.trim()});
+  if(s.opening.trim())S.chats[id].push({who:isC?s.title:"Narrator",text:s.opening.trim()});else need=true}
+ S.last[id]=Date.now();save();render();if(need)ask(s)}
 const pname=()=>S.profile.name.trim()||"Bạn";
 
-function nav(){const t=[["chars","🎭","Nhân vật"],["stories","📖","Truyện"],["hist","🕘","Lịch sử"]];
- $("#nav").innerHTML=t.map(([k,i,l])=>`<button class="${tab===k?"on":""}" data-tab="${k}"><b>${i}</b>${l}</button>`).join("")}
+function nav(){const cur=tab==="chars"?(ui.edit&&!ui.edit.id?"new":"chars"):tab==="chat"?"chars":tab;
+ const t=[["chars","🏠","Trang chủ"],["new","＋","Tạo"],["hist","👤","Hồ sơ"]];
+ $("#nav").innerHTML=t.map(([k,i,l])=>`<button class="${cur===k?"on":""} ${k==="new"?"plus":""}" data-tab="${k}"><b>${i}</b>${l}</button>`).join("")}
+const newChar=()=>({emoji:EMOJI[0],color:COLORS[0],name:"",persona:"",back:""});
 function go(t,u){tab=t;ui=u||{};render();if((t==="chars"&&!u)||t==="hist")loadChars()}
 function render(){nav();const a=$("#app");
  if(tab==="stories")a.innerHTML=ui.edit?storyForm():storyList();
  else if(tab==="chars")a.innerHTML=ui.edit?charForm():ui.view?charView():charList();
- else if(tab==="hist")a.innerHTML=histView();
+ else if(tab==="hist")a.innerHTML=profileView();
  else if(tab==="chat"){a.innerHTML=chatView();drawMsgs()}}
 
 /* ---- Nhân vật (đăng công khai ngay) ---- */
 function meta(c){return [c.age&&c.age+" tuổi",c.gender,c.job].filter(Boolean).join(" · ")}
-function charList(){return `<h1>Nhân vật</h1><p class="mut">Bấm vào nhân vật để đọc hồ sơ, rồi bắt đầu nhắn tin.</p><button class="p" data-a="newchar">+ Tạo nhân vật</button><div style="height:12px"></div>`+
- (chars.length?chars.map(c=>`<div class="card" data-a="cview" data-id="${c.id}" style="cursor:pointer"><div class="row">${av(c)}<div class="grow"><div class="t">${esc(c.name)} ${c.mine?'<span class="mut">· của bạn</span>':""}</div>${meta(c)?`<div class="mut">${esc(meta(c))}</div>`:""}<div class="mut">${esc((c.persona||"").slice(0,90))}</div></div></div></div>`).join(""):`<div class="empty">Chưa có nhân vật nào (hoặc server đang khởi động, đợi chút rồi thử lại).</div>`)}
-function charView(){const c=chars.find(x=>x.id===ui.view);if(!c)return `<button class="s" data-a="cback">←</button><div class="empty">Không tìm thấy nhân vật.</div>`;
- const row=(l,v)=>v?`<div class="card"><label>${l}</label><div style="white-space:pre-wrap;margin-top:4px">${esc(v)}</div></div>`:"";
- return `<button class="s" data-a="cback">←</button><div style="display:flex;flex-direction:column;align-items:center;margin:10px 0"><div class="av lg" style="width:96px;height:96px;font-size:50px;background:color-mix(in srgb,${ccol(c)} 22%,var(--bg))">${c.img?`<img src="${c.img}" alt="">`:esc(c.emoji||"🎭")}</div><h1 style="margin:8px 0 2px">${esc(c.name)}</h1><div class="mut">${esc(meta(c))}</div></div>
- <button class="p" data-a="pchar" data-id="${c.id}" style="width:100%;margin-bottom:12px">💬 Nhắn tin${S.chats["c:"+c.id]?.length?" (tiếp tục)":""}</button>
- ${row("Tính cách",c.persona)}${row("Ngoại hình",c.look)}${row("Cách nói chuyện",c.style)}${row("Tiểu sử",c.back)}${row("Bối cảnh khi trò chuyện",c.scenario)}${row("Lời đầu tiên của nhân vật",c.opening)}
- ${c.mine?`<div class="row"><button class="s" data-a="editchar" data-id="${c.id}">Sửa</button><button class="s d" data-a="delchar" data-id="${c.id}">Xoá</button></div>`:""}`}
+function grid(){const q=(ui.q||"").toLowerCase().trim(),l=chars.filter(c=>!q||c.name.toLowerCase().includes(q));
+ return l.length?`<div class="grid">${l.map(c=>`<div class="gc" data-a="cview" data-id="${c.id}"><div class="gi" style="background:color-mix(in srgb,${ccol(c)} 22%,var(--bg))">${c.img?`<img src="${c.img}" alt="">`:esc(c.emoji||"🎭")}</div><div class="gn">${esc(c.name)}</div></div>`).join("")}</div>`:`<div class="empty">${chars.length?"Không tìm thấy nhân vật.":"Chưa có nhân vật nào. Bấm ＋ để tạo nhân vật đầu tiên! (Nếu server đang khởi động, đợi chút rồi tải lại.)"}</div>`}
+function charList(){return `<h1>Trang chủ</h1><input id="f_q" placeholder="🔍 Tìm nhân vật…" value="${esc(ui.q||"")}"><div id="grid">${grid()}</div>`}
+function charView(){const c0=chars.find(x=>x.id===ui.view);if(!c0)return `<button class="s" data-a="cback">←</button><div class="empty">Đang tải…</div>`;
+ const c={...c0,...(full[c0.id]||{})},info=[c.age&&c.age+" tuổi",c.gender,c.job].filter(Boolean);
+ const sec=(l,v)=>v?`<div class="card"><label>${l}</label><div style="white-space:pre-wrap;margin-top:4px">${esc(v)}</div></div>`:"";
+ return `<button class="s" data-a="cback">←</button>
+ <div class="hero" style="margin-top:10px;background:color-mix(in srgb,${ccol(c)} 22%,var(--bg))">${(c.cover||c.img)?`<img src="${c.cover||c.img}" alt="">`:esc(c.emoji||"🎭")}</div>
+ <h1 style="margin:14px 0 6px">${esc(c.name)}</h1>
+ ${info.length?`<div class="chips">${info.map(x=>`<span class="chip">${esc(x)}</span>`).join("")}</div>`:""}
+ ${sec("Tính cách",c.persona)}${sec("Ngoại hình",c.look)}${sec("Cách nói chuyện",c.style)}${sec("Tiểu sử",c.back)}${sec("Cốt truyện / tình huống",c.scenario)}
+ ${c.mine?`<div class="row"><button class="s" data-a="editchar" data-id="${c.id}">Sửa</button><button class="s d" data-a="delchar" data-id="${c.id}">Xoá</button></div>`:""}
+ <button class="bl" data-a="pchar" data-id="${c.id}">${S.chats["c:"+c.id]?.length?"Tiếp tục cuộc trò chuyện":"Bắt đầu cuộc trò chuyện"}</button>`}
 function charForm(){const c=ui.edit;return `<h1>${c.id?"Sửa":"Tạo"} nhân vật</h1>
- <label>Ảnh (tuỳ chọn)</label><div class="row">${c.img?av(c,"lg"):""}<input type="file" id="f_img" accept="image/*" style="margin:0"></div>${c.img?`<button class="s" data-a="rmimg" style="margin:6px 0">Bỏ ảnh</button>`:""}
+ <label>Ảnh nhân vật (hiện ở trang chủ và đầu hồ sơ)</label><div class="row">${c.img?av(c,"lg"):""}<input type="file" id="f_img" accept="image/*" style="margin:0"></div>${c.img?`<button class="s" data-a="rmimg" style="margin:6px 0">Bỏ ảnh</button>`:""}
  <label style="display:block;margin-top:8px">Biểu tượng</label><div class="chips">${emo("emoji",c.emoji)}</div>
  <label>Màu</label><div class="chips">${sw("ccol",ccol(c))}</div>
  <label>Tên *</label><input id="f_name" value="${esc(c.name)}" placeholder="VD: Minh Anh">
@@ -101,7 +122,7 @@ function charForm(){const c=ui.edit;return `<h1>${c.id?"Sửa":"Tạo"} nhân v�
  <label>Ngoại hình</label><textarea id="f_look" style="min-height:60px">${esc(c.look)}</textarea>
  <label>Cách nói chuyện (xưng hô, giọng điệu, câu cửa miệng)</label><textarea id="f_style" style="min-height:60px">${esc(c.style)}</textarea>
  <label>Tiểu sử</label><textarea id="f_back">${esc(c.back)}</textarea>
- <label>Bối cảnh khi mọi người bấm nhắn tin</label><textarea id="f_scn" placeholder="VD: Bạn là học sinh mới chuyển trường, gặp Minh Anh ở thư viện lúc nửa đêm...">${esc(c.scenario)}</textarea>
+ <label>Cốt truyện / tình huống mở đầu (hiện ngay khi bắt đầu trò chuyện)</label><textarea id="f_scn" placeholder="VD: Bạn là học sinh mới chuyển trường, gặp Minh Anh ở thư viện lúc nửa đêm...">${esc(c.scenario)}</textarea>
  <label>Lời đầu tiên của nhân vật</label><textarea id="f_open" style="min-height:60px">${esc(c.opening)}</textarea>
  <div class="row"><button class="p" data-a="savechar">Lưu &amp; đăng</button><button class="s" data-a="cancel">Huỷ</button></div>`}
 
@@ -118,33 +139,37 @@ function storyForm(){const s=ui.edit;return `<h1>${s.title?"Sửa":"Tạo"} cố
  <div class="row"><button class="p" data-a="savestory">Lưu</button><button class="s" data-a="cancel">Huỷ</button></div>`}
 
 /* ---- Hồ sơ ---- */
-function histView(){const keys=Object.keys(S.chats).filter(k=>S.chats[k]&&S.chats[k].length).sort((a,b)=>(S.last[b]||0)-(S.last[a]||0));
+function profileView(){const keys=Object.keys(S.chats).filter(k=>S.chats[k]&&S.chats[k].length).sort((a,b)=>(S.last[b]||0)-(S.last[a]||0));
  const items=keys.map(k=>{const st=story(k);if(!st)return "";const isC=String(k).startsWith("c:"),c=isC?chars.find(x=>x.id===k.slice(2)):null,h=S.chats[k],m=h[h.length-1];
   const d=S.last[k]?new Date(S.last[k]).toLocaleString("vi-VN",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
   return `<div class="card" data-a="${isC?"pchar":"play"}" data-id="${esc(isC?k.slice(2):k)}" style="cursor:pointer"><div class="row">${c?av(c):`<div class="av" style="background:var(--ac2)">📖</div>`}<div class="grow"><div class="row"><div class="t grow">${esc(st.title)}</div><span class="mut">${d}</span></div><div class="mut" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((m.who==="You"?"Bạn: ":"")+String(m.text).replace(/\*/g,""))}</div></div><button class="s d" data-a="delchat" data-id="${esc(k)}">✕</button></div></div>`}).join("");
- return `<h1>Lịch sử nhắn tin</h1>${items||`<div class="empty">Bạn chưa nhắn tin với ai. Vào tab Nhân vật để bắt đầu.</div>`}
- <h2>⚙️ Cài đặt</h2><div class="card"><label>Tên của bạn (nhân vật sẽ gọi bạn bằng tên này)</label><input id="f_pname" value="${esc(S.profile.name)}" placeholder="VD: Hoàng"></div>
- <div class="tb"><span class="mut">🎨 Màu giao diện</span>${COLORS.slice(0,5).map(c=>`<button class="sw ${S.theme===c?"on":""}" style="background:${c}" data-a="theme" data-c="${c}"></button>`).join("")}</div>
- <div class="card"><div class="mut" style="margin-bottom:8px">💾 Lưu truyện và đoạn chat ra file để không bao giờ mất.</div><div class="row"><button class="s" data-a="export">Xuất file</button><label style="border:1px solid var(--ac);border-radius:10px;padding:8px 14px;color:var(--ac);margin:0;font-size:15px">Nhập file<input type="file" id="f_imp" accept=".json" hidden></label></div></div>`}
+ const mine=chars.filter(c=>c.mine);
+ return `<h1>Hồ sơ</h1><div class="card"><label>Tên của bạn (nhân vật sẽ gọi bạn bằng tên này)</label><input id="f_pname" value="${esc(S.profile.name)}" placeholder="VD: Hoàng"></div>
+ <h2>Nhân vật của tôi</h2>${mine.length?mine.map(c=>`<div class="card"><div class="row" data-a="cview" data-id="${c.id}" style="cursor:pointer">${av(c)}<div class="grow t">${esc(c.name)}</div></div><div class="row" style="margin-top:8px"><button class="s" data-a="editchar" data-id="${c.id}">Sửa</button><button class="s d" data-a="delchar" data-id="${c.id}">Xoá</button></div></div>`).join(""):`<div class="mut">Bạn chưa tạo nhân vật nào. Bấm ＋ để tạo.</div>`}
+ <h2>Lịch sử trò chuyện</h2>${items||`<div class="mut">Chưa có cuộc trò chuyện nào.</div>`}
+ <h2>⚙️ Cài đặt</h2><div class="tb"><span class="mut">🎨 Màu giao diện</span>${COLORS.slice(0,5).map(c=>`<button class="sw ${S.theme===c?"on":""}" style="background:${c}" data-a="theme" data-c="${c}"></button>`).join("")}</div>
+ <div class="card"><div class="mut" style="margin-bottom:8px">💾 Lưu đoạn chat ra file để không bao giờ mất.</div><div class="row"><button class="s" data-a="export">Xuất file</button><label style="border:1px solid var(--ac);border-radius:10px;padding:8px 14px;color:var(--ac);margin:0;font-size:15px">Nhập file<input type="file" id="f_imp" accept=".json" hidden></label></div></div>`}
 
 /* ---- Chat ---- */
 function chatView(){const s=story(ui.sid);return `<div id="chat"><div class="row"><button class="s" data-a="back">←</button><div class="grow t">${esc(s.title)}</div>${String(s.id).startsWith("c:")?`<button class="s" data-a="cview" data-id="${s.id.slice(2)}">ⓘ</button>`:""}<button class="s" data-a="regen">↻</button><button class="s" data-a="restart">Chơi lại</button></div>
- <div id="msgs"></div><div class="row" style="gap:6px;margin-top:6px"><button class="chip" data-a="ins" data-k="a">*hành động*</button><button class="chip" data-a="ins" data-k="s">"lời nói"</button></div><div class="bar"><textarea id="inp" rows="1" placeholder='Viết *hành động* và "lời nói"…'></textarea><button class="p" data-a="send">Gửi</button></div></div>`}
+ <div id="love" class="love"></div><div id="msgs"></div><div class="row" style="gap:6px;margin-top:6px"><button class="chip" data-a="ins" data-k="a">*hành động*</button><button class="chip" data-a="ins" data-k="s">"lời nói"</button></div><div class="bar"><textarea id="inp" rows="1" placeholder='Viết *hành động* và "lời nói"…'></textarea><button class="p" data-a="send">Gửi</button></div></div>`}
+const lblv=v=>v<20?"Xa lạ":v<40?"Quen biết":v<60?"Thân thiện":v<80?"Thân thiết":"Rất yêu mến";
+function loveHtml(){if(!String(ui.sid).startsWith("c:"))return "";const v=Math.round(S.love[ui.sid]??15),d=S.ld[ui.sid]||0;return `<span>💗 ${lblv(v)}</span><div class="lb"><i style="width:${v}%"></i></div><span>${v}%${d?` <b style="color:${d>0?"#2e9e5b":"#d33"}">${d>0?"▲":"▼"}${Math.abs(d)}</b>`:""}</span>`}
 function drawMsgs(){const el=$("#msgs");if(!el)return;const h=S.chats[ui.sid]||[];
- el.innerHTML=h.map(m=>{
+ el.innerHTML=h.map((m,i)=>{
   if(m.who==="You")return `<div class="turn me"><div class="who">${esc(pname())}</div><div class="txt">${fx(m.text)}</div></div>`;
-  if(m.who==="Narrator")return `<div class="turn nar"><div class="txt act">${fx(m.text)}</div></div>`;
+  if(m.who==="Narrator")return `<div class="turn nar">${i===0?`<div class="who">🎬 Tình huống mở đầu</div>`:""}<div class="txt act">${fx(m.text)}</div></div>`;
   const c=chars.find(c=>c.name===m.who);
   return `<div class="turn" style="--c:${ccol(c)}"><div class="who">${c?av(c,"sm"):""}${esc(m.who)}</div><div class="txt">${fx(m.text)}</div></div>`}).join("")+(busy?`<div class="turn nar"><span class="dots"><span></span><span></span><span></span></span></div>`:"");
- el.scrollTop=el.scrollHeight}
+ const lv=$("#love");if(lv)lv.innerHTML=loveHtml();el.scrollTop=el.scrollHeight}
 
 async function sample(prompt,system){const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,system})});if(!r.ok)throw{code:r.status};return r.json()}
 
 const sheet=c=>{const m=meta(c);return `- ${c.name}${m?" ("+m+")":""}\n  Tính cách: ${c.persona}${c.look?"\n  Ngoại hình: "+c.look:""}${c.style?"\n  Cách nói chuyện: "+c.style:""}${c.back?"\n  Tiểu sử: "+c.back:""}`};
 async function ask(s){
- const cast=s.cast.map(id=>chars.find(c=>c.id===id)).filter(Boolean),pn=pname(),single=cast.length===1;
+ const cast=s.cast.map(id=>chars.find(c=>c.id===id)).filter(Boolean),pn=pname(),single=cast.length===1,isC=String(s.id).startsWith("c:"),love=isC?(S.love[s.id]??15):null;
  const fmt=m=>`${m.who==="You"?"NGƯỜI CHƠI ("+pn+")":m.who}: ${m.text}`;
- busy=true;drawMsgs();
+ busy=true;S.ld[s.id]=0;drawMsgs();
  const h=S.chats[s.id]||[];let mem=S.mem[s.id]||{text:"",upto:0};
  if(h.length-mem.upto>36){const cut=h.length-14;try{const r=await sample(`Cập nhật bản tóm tắt cốt truyện nhập vai. Giữ lại sự kiện chính, quan hệ, lời hứa, bí mật đã lộ và tình huống hiện tại. Tối đa 200 từ, cùng ngôn ngữ với đoạn hội thoại. Chỉ viết bản tóm tắt.\nTÓM TẮT CŨ:\n${mem.text||"(chưa có)"}\nDIỄN BIẾN MỚI:\n${h.slice(mem.upto,cut).map(fmt).join("\n")}`);mem={text:r.text.trim(),upto:cut};S.mem[s.id]=mem;save()}catch(e){}}
  const hist=h.slice(mem.upto).map(fmt).join("\n");
@@ -157,12 +182,12 @@ async function ask(s){
 6. Luôn viết trọn câu, trọn ý. Thỉnh thoảng kết bằng một câu hỏi hoặc tình huống để người chơi đáp lại.
 7. Dùng ngôn ngữ người chơi đang dùng (mặc định tiếng Việt).
 ${single?"ĐỊNH DẠNG: chỉ viết lời của nhân vật, KHÔNG ghi tên ở đầu.":"ĐỊNH DẠNG: viết 1–4 khối; mỗi khối bắt đầu bằng «Tên: » (đúng tên nhân vật bên dưới) hoặc «Narrator: » cho đoạn dẫn truyện ngắn. Một khối có thể gồm nhiều câu."}
-BỐI CẢNH: ${s.title} — ${s.premise}
+${love!=null?`ĐỘ YÊU THÍCH CỦA NHÂN VẬT DÀNH CHO NGƯỜI CHƠI: ${love}/100 (${lblv(love)}). Thái độ, xưng hô và mức thân mật phải khớp đúng mức này; ban đầu là người lạ nên KHÔNG được thân thiết hay yêu đương quá nhanh. Ở cuối câu trả lời, thêm đúng một thẻ [[love:+N]] hoặc [[love:-N]] (N từ 0 đến 5) đánh giá lượt nhắn vừa rồi của người chơi: cộng khi họ hành xử hợp tính cách, giá trị của nhân vật và hợp mạch cốt truyện; trừ khi họ thô lỗ, phá vai, ép buộc, vô lý hoặc lệch cốt truyện; [[love:+0]] nếu bình thường. Rất khó để được cộng quá +2 trong một lượt.\n`:""}BỐI CẢNH: ${s.title} — ${s.premise}
 NGƯỜI CHƠI: ${pn}
 NHÂN VẬT:
 ${cast.map(sheet).join("\n")||"(không có – chỉ dùng Narrator)"}`;
  const user=`${mem.text?"TÓM TẮT PHẦN TRƯỚC:\n"+mem.text+"\n\n":""}${hist?"HỘI THOẠI GẦN ĐÂY:\n"+hist+"\n\nHãy viết lượt đáp tiếp theo.":"Cuộc trò chuyện chưa bắt đầu. Hãy viết lời mở đầu: nhân vật chủ động bắt chuyện với người chơi theo đúng bối cảnh."}`;
- try{const r=await sample(user,sys),txt=r.text.trim();
+ try{const r=await sample(user,sys);let txt=r.text.trim();const mm=txt.match(/\[\[\s*love\s*:\s*([+-]?\d+)\s*\]\]/i);txt=txt.replace(/\[\[[^\]]*\]\]/g,"").trim();if(mm&&isC&&h.length&&h[h.length-1].who==="You"){const d=Math.max(-8,Math.min(5,parseInt(mm[1],10)||0));S.love[s.id]=Math.max(0,Math.min(100,love+d));S.ld[s.id]=d}
   if(single){const nm=cast[0].name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");S.chats[s.id].push({who:cast[0].name,text:txt.replace(new RegExp("^\\**"+nm+"\\**:\\s*"),"")})}
   else{const names=new Set(["Narrator",...cast.map(c=>c.name)]),out=[];
    txt.split("\n").forEach(l=>{l=l.trim();if(!l)return;const m=l.match(/^\**([^:*]{1,40})\**:\s*(.*)$/);
@@ -175,20 +200,20 @@ async function send(){if(busy)return;const i=$("#inp"),v=i.value.trim();if(!v)re
 
 function keep(){const m={f_name:"name",f_persona:"persona",f_back:"back",f_title:"title",f_premise:"premise",f_open:"opening",f_scn:"scenario",f_age:"age",f_gender:"gender",f_job:"job",f_look:"look",f_style:"style"};
  for(const k in m){const el=document.getElementById(k);if(el&&ui.edit)ui.edit[m[k]]=el.value}}
-function pic(f,cb){const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const z=128,cv=document.createElement("canvas");cv.width=cv.height=z;const m=Math.min(im.width,im.height);cv.getContext("2d").drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,z,z);URL.revokeObjectURL(u);cb(cv.toDataURL("image/jpeg",.75))};im.src=u}
+function pic(f,cb){const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const m=Math.min(im.width,im.height),sx=(im.width-m)/2,sy=(im.height-m)/2,mk=(z,q)=>{const cv=document.createElement("canvas");cv.width=cv.height=z;cv.getContext("2d").drawImage(im,sx,sy,m,m,0,0,z,z);return cv.toDataURL("image/jpeg",q)};URL.revokeObjectURL(u);cb(mk(200,.75),mk(600,.72))};im.src=u}
 
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-tab],[data-a]");if(!b)return;
- if(b.dataset.tab){if(b.dataset.tab!==tab||ui.edit)go(b.dataset.tab);return}
+ if(b.dataset.tab){const t=b.dataset.tab;if(t==="new")go("chars",{edit:newChar()});else go(t);return}
  const a=b.dataset.a,id=b.dataset.id;
  if(a==="newchar")go("chars",{edit:{emoji:EMOJI[0],color:COLORS[0],name:"",persona:"",back:""}});
- else if(a==="editchar")go("chars",{edit:{...chars.find(c=>c.id===id)}});
+ else if(a==="editchar"){let f=full[id];if(!f){try{f=full[id]=await api("/api/characters/"+id)}catch(e){f={}}}go("chars",{edit:{...chars.find(c=>c.id===id),...f}})}
  else if(a==="emoji"){keep();ui.edit.emoji=b.dataset.e;render()}
  else if(a==="ccol"){keep();ui.edit.color=b.dataset.c;render()}
- else if(a==="rmimg"){keep();delete ui.edit.img;render()}
+ else if(a==="rmimg"){keep();delete ui.edit.img;delete ui.edit.cover;render()}
  else if(a==="savechar"){keep();const c=ui.edit;if(!c.name.trim()||!c.persona.trim())return alert("Cần có tên và tính cách.");
-  const body={name:c.name,emoji:c.emoji,persona:c.persona,back:c.back,img:c.img||"",color:c.color,scenario:c.scenario||"",opening:c.opening||"",age:c.age||"",gender:c.gender||"",job:c.job||"",look:c.look||"",style:c.style||""};
-  try{c.id?await api("/api/characters/"+c.id,"PUT",body):await api("/api/characters","POST",body);await loadChars();go("chars")}catch(err){alert("Không đăng được ("+(err.code||"lỗi mạng")+"). Thử lại sau nhé.")}}
- else if(a==="delchar"){if(confirm("Xoá nhân vật này?")){try{await api("/api/characters/"+id,"DELETE");go("chars");await loadChars()}catch(err){alert("Không xoá được.")}}}
+  const body={name:c.name,emoji:c.emoji,persona:c.persona,back:c.back,img:c.img||"",cover:c.cover||"",color:c.color,scenario:c.scenario||"",opening:c.opening||"",age:c.age||"",gender:c.gender||"",job:c.job||"",look:c.look||"",style:c.style||""};
+  try{c.id?await api("/api/characters/"+c.id,"PUT",body):await api("/api/characters","POST",body);delete full[c.id];await loadChars();go("chars")}catch(err){alert("Không đăng được ("+(err.code||"lỗi mạng")+"). Thử lại sau nhé.")}}
+ else if(a==="delchar"){if(confirm("Xoá nhân vật này?")){try{await api("/api/characters/"+id,"DELETE");delete full[id];ui={};await loadChars();render()}catch(err){alert("Không xoá được.")}}}
  else if(a==="newstory")go("stories",{edit:{id:uid(),title:"",premise:"",opening:"",cast:[]}});
  else if(a==="editstory")go("stories",{edit:JSON.parse(JSON.stringify(S.stories.find(s=>s.id===id)))});
  else if(a==="cast"){keep();const c=ui.edit.cast,i=c.indexOf(id);i<0?c.push(id):c.splice(i,1);render()}
@@ -198,12 +223,12 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-tab]
  else if(a==="cancel")go(tab);
  else if(a==="play")openChat(id);
  else if(a==="pchar")openChat("c:"+id);
- else if(a==="back")go(String(ui.sid).startsWith("c:")?"chars":"stories");
- else if(a==="restart"){if(confirm("Chơi lại từ đầu?")){delete S.chats[ui.sid];delete S.mem[ui.sid];save();go(String(ui.sid).startsWith("c:")?"chars":"stories")}}
- else if(a==="regen"){if(busy)return;const s=story(ui.sid),h=S.chats[s.id];while(h.length>1&&h[h.length-1].who!=="You")h.pop();save();drawMsgs();ask(s)}
- else if(a==="cview")go("chars",{view:id});
+ else if(a==="back")go("chars");
+ else if(a==="restart"){if(confirm("Chơi lại từ đầu?")){const k=ui.sid;delete S.chats[k];delete S.mem[k];delete S.love[k];delete S.ld[k];save();openChat(k)}}
+ else if(a==="regen"){if(busy)return;const s=story(ui.sid),h=S.chats[s.id];if(h.length&&h[h.length-1].who!=="You"&&S.ld[s.id]){S.love[s.id]=Math.max(0,Math.min(100,(S.love[s.id]??15)-S.ld[s.id]));S.ld[s.id]=0}while(h.length>1&&h[h.length-1].who!=="You")h.pop();save();drawMsgs();ask(s)}
+ else if(a==="cview"){go("chars",{view:id});window.scrollTo(0,0);if(!full[id])api("/api/characters/"+id).then(r=>{full[id]=r;if(tab==="chars"&&ui.view===id)render()}).catch(()=>{})}
  else if(a==="cback")go("chars");
- else if(a==="delchat"){if(confirm("Xoá đoạn chat này?")){delete S.chats[id];delete S.mem[id];delete S.last[id];save();render()}}
+ else if(a==="delchat"){if(confirm("Xoá đoạn chat này?")){delete S.chats[id];delete S.mem[id];delete S.last[id];delete S.love[id];delete S.ld[id];save();render()}}
  else if(a==="ins"){const i=$("#inp"),t=b.dataset.k==="a"?"**":'""',p=i.selectionStart??i.value.length;i.value=i.value.slice(0,p)+t+i.value.slice(i.selectionEnd??p);i.focus();i.setSelectionRange(p+1,p+1)}
  else if(a==="send")send();
  else if(a==="pemoji"){S.profile.emoji=b.dataset.e;save();render()}
@@ -213,17 +238,17 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-tab]
  else if(a==="export"){const u=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"})),l=document.createElement("a");l.href=u;l.download="storychat-backup.json";l.click()}
 });
 document.addEventListener("change",e=>{const t=e.target,f=t.files&&t.files[0];if(!f)return;
- if(t.id==="f_img")pic(f,d=>{keep();ui.edit.img=d;render()});
+ if(t.id==="f_img")pic(f,(d,v)=>{keep();ui.edit.img=d;ui.edit.cover=v;render()});
  else if(t.id==="f_pimg")pic(f,d=>{S.profile.img=d;save();render()});
  else if(t.id==="f_imp")f.text().then(x=>{try{const d=JSON.parse(x),sid=new Set(S.stories.map(c=>c.id));
   (d.stories||[]).forEach(c=>sid.has(c.id)||S.stories.push(c));S.chats=Object.assign({},d.chats||{},S.chats);S.mem=Object.assign({},d.mem||{},S.mem);
   if(d.profile)S.profile=d.profile;if(d.owner)S.owner=d.owner;if(d.theme)S.theme=d.theme;save();applyTheme();render();loadChars();alert("Đã nhập xong!")}catch(err){alert("File không hợp lệ.")}})});
-document.addEventListener("input",e=>{const i=e.target.id;if(i==="f_pname"){S.profile.name=e.target.value;save()}else if(i==="f_pbio"){S.profile.bio=e.target.value;save()}});
+document.addEventListener("input",e=>{const i=e.target.id;if(i==="f_q"){ui.q=e.target.value;$("#grid")&&($("#grid").innerHTML=grid())}else if(i==="f_pname"){S.profile.name=e.target.value;save()}else if(i==="f_pbio"){S.profile.bio=e.target.value;save()}});
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&e.target.id==="inp"){e.preventDefault();send()}});
 
 async function migrate(){if(!S.chars||!S.chars.length)return;
  for(const c of [...S.chars]){try{const r=await api("/api/characters","POST",c);S.stories.forEach(s=>{s.cast=s.cast.map(x=>x===c.id?r.id:x)});S.chars=S.chars.filter(x=>x.id!==c.id);save()}catch(e){break}}
  await loadChars()}
 applyTheme();try{navigator.storage&&navigator.storage.persist()}catch(e){}
-save();render();loadChars().then(migrate);setInterval(()=>{if(tab==="chars"&&!ui.edit)loadChars()},15000);
+save();render();loadChars().then(migrate);setInterval(()=>{if(tab==="chars"&&!ui.edit&&!ui.view)loadChars()},15000);
 </script></body></html>
