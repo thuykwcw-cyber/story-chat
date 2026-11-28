@@ -56,6 +56,14 @@ nav button.plus{color:var(--ac)}
 .love{display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0}
 .lb{flex:1;height:9px;background:var(--bd);border-radius:99px;overflow:hidden}.lb i{display:block;height:100%;background:linear-gradient(90deg,#f7a8c4,#e0457b);border-radius:99px;transition:width .5s}
 .turn.nar .txt{background:color-mix(in srgb,var(--ac) 9%,transparent);border-radius:12px;padding:10px 12px;text-align:left}
+:root{--say:#1a62c9}@media (prefers-color-scheme:dark){:root{--say:#7db4ff}}
+#msgs{background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 14%,var(--bg)),color-mix(in srgb,var(--ac) 5%,var(--bg)));padding:12px;gap:12px}
+.mr{display:flex;gap:8px;align-items:flex-end}.mr.me{flex-direction:row-reverse}
+.b{max-width:78%;padding:10px 13px;border-radius:16px 16px 16px 4px;background:var(--card);border:1px solid var(--bd);line-height:1.65;white-space:pre-wrap;word-wrap:break-word}
+.mr.me .b{border-radius:16px 16px 4px 16px;background:color-mix(in srgb,var(--ac) 20%,var(--card));border-color:transparent}
+.say{color:var(--say)}
+.thb{background:color-mix(in srgb,var(--ac) 10%,var(--card));border:1px solid var(--bd);border-radius:12px;padding:10px 12px;font-size:14px;margin-top:6px;max-width:82%;line-height:1.6}
+button.ic{padding:6px 11px;font-size:17px}
 </style></head><body>
 <div id="app"></div><nav id="nav"></nav>
 <script>
@@ -83,7 +91,7 @@ async function openChat(id){await loadChars();
   if(s.scene&&s.scene.trim())S.chats[id].push({who:"Narrator",text:s.scene.trim()});
   if(s.opening.trim())S.chats[id].push({who:isC?s.title:"Narrator",text:s.opening.trim()});else need=true}
  S.last[id]=Date.now();save();render();if(need)ask(s)}
-const fx=t=>String(t).split(/(\*[^*]+\*|"[^"]+"|“[^”]+”)/).map(p=>p[0]==="*"&&p.length>2?`<span class="act">${esc(p.slice(1,-1))}</span>`:/^["“]/.test(p)&&p.length>2?`<span class="say">${esc(p)}</span>`:esc(p)).join("");
+const fx=t=>String(t).split(/(\*[^*]+\*|"[^"]+"|“[^”]+”)/).map(p=>p[0]==="*"&&p.length>2?`<span class="act">【${esc(p.slice(1,-1))}】</span>`:/^["“]/.test(p)&&p.length>2?`<span class="say">${esc(p)}</span>`:esc(p)).join("");
 const pname=()=>S.profile.name.trim()||"Bạn";
 
 function nav(){const cur=tab==="chars"?(ui.edit&&!ui.edit.id?"new":"chars"):tab==="chat"?"chars":tab;
@@ -145,24 +153,26 @@ function profileView(){const keys=Object.keys(S.chats).filter(k=>S.chats[k]&&S.c
   const d=S.last[k]?new Date(S.last[k]).toLocaleString("vi-VN",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
   return `<div class="card" data-a="${isC?"pchar":"play"}" data-id="${esc(isC?k.slice(2):k)}" style="cursor:pointer"><div class="row">${c?av(c):`<div class="av" style="background:var(--ac2)">📖</div>`}<div class="grow"><div class="row"><div class="t grow">${esc(st.title)}</div><span class="mut">${d}</span></div><div class="mut" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((m.who==="You"?"Bạn: ":"")+String(m.text).replace(/\*/g,""))}</div></div><button class="s d" data-a="delchat" data-id="${esc(k)}">✕</button></div></div>`}).join("");
  const mine=chars.filter(c=>c.mine);
- return `<h1>Hồ sơ</h1><div class="card"><label>Tên của bạn (nhân vật sẽ gọi bạn bằng tên này)</label><input id="f_pname" value="${esc(S.profile.name)}" placeholder="VD: Hoàng"></div>
+ return `<h1>Hồ sơ</h1><div class="card"><div class="row">${av(S.profile,"lg")}<div class="grow"><label>Ảnh của bạn</label><input type="file" id="f_pimg" accept="image/*" style="margin:0"></div></div>${S.profile.img?`<button class="s" data-a="prmimg" style="margin-top:8px">Bỏ ảnh</button>`:""}<label style="display:block;margin-top:10px">Tên của bạn (nhân vật sẽ gọi bạn bằng tên này)</label><input id="f_pname" value="${esc(S.profile.name)}" placeholder="VD: Hoàng"></div>
  <h2>Nhân vật của tôi</h2>${mine.length?mine.map(c=>`<div class="card"><div class="row" data-a="cview" data-id="${c.id}" style="cursor:pointer">${av(c)}<div class="grow t">${esc(c.name)}</div></div><div class="row" style="margin-top:8px"><button class="s" data-a="editchar" data-id="${c.id}">Sửa</button><button class="s d" data-a="delchar" data-id="${c.id}">Xoá</button></div></div>`).join(""):`<div class="mut">Bạn chưa tạo nhân vật nào. Bấm ＋ để tạo.</div>`}
  <h2>Lịch sử trò chuyện</h2>${items||`<div class="mut">Chưa có cuộc trò chuyện nào.</div>`}
  <h2>⚙️ Cài đặt</h2><div class="tb"><span class="mut">🎨 Màu giao diện</span>${COLORS.slice(0,5).map(c=>`<button class="sw ${S.theme===c?"on":""}" style="background:${c}" data-a="theme" data-c="${c}"></button>`).join("")}</div>
  <div class="card"><div class="mut" style="margin-bottom:8px">💾 Lưu đoạn chat ra file để không bao giờ mất.</div><div class="row"><button class="s" data-a="export">Xuất file</button><label style="border:1px solid var(--ac);border-radius:10px;padding:8px 14px;color:var(--ac);margin:0;font-size:15px">Nhập file<input type="file" id="f_imp" accept=".json" hidden></label></div></div>`}
 
 /* ---- Chat ---- */
-function chatView(){const s=story(ui.sid);return `<div id="chat"><div class="row"><button class="s" data-a="back">←</button><div class="grow t">${esc(s.title)}</div>${String(s.id).startsWith("c:")?`<button class="s" data-a="cview" data-id="${s.id.slice(2)}">ⓘ</button>`:""}<button class="s" data-a="regen">↻</button><button class="s" data-a="restart">Chơi lại</button></div>
- <div id="love" class="love"></div><div id="msgs"></div><div class="row" style="gap:6px;margin-top:6px"><button class="chip" data-a="ins" data-k="a">*hành động*</button><button class="chip" data-a="ins" data-k="s">"lời nói"</button></div><div class="bar"><textarea id="inp" rows="1" placeholder='Viết *hành động* và "lời nói"…'></textarea><button class="p" data-a="send">Gửi</button></div></div>`}
+function chatView(){const s=story(ui.sid),isC=String(s.id).startsWith("c:"),c=isC?chars.find(x=>x.id===s.id.slice(2)):null;
+ return `<div id="chat"><div class="row" style="gap:8px"><button class="s ic" data-a="back">←</button>${c?av(c,"sm"):""}<div class="grow t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.title)}</div>${isC?`<button class="s ic" data-a="cview" data-id="${s.id.slice(2)}">ⓘ</button>`:""}<button class="s ic" data-a="regen">↻</button><button class="s ic" data-a="restart">⟲</button></div>
+ <div id="love" class="love"></div><div id="msgs"></div>
+ <div class="row" style="gap:6px;margin-top:6px"><button class="chip" data-a="ins" data-k="a">*hành động*</button><button class="chip" data-a="ins" data-k="s">"lời nói"</button></div><div class="bar"><textarea id="inp" rows="1" placeholder='Viết *hành động* và "lời nói"…'></textarea><button class="p" data-a="send">Gửi</button></div></div>`}
 const lblv=v=>v<20?"Xa lạ":v<40?"Quen biết":v<60?"Thân thiện":v<80?"Thân thiết":"Rất yêu mến";
-function loveHtml(){if(!String(ui.sid).startsWith("c:"))return "";const v=Math.round(S.love[ui.sid]??15),d=S.ld[ui.sid]||0;return `<span>💗 ${lblv(v)}</span><div class="lb"><i style="width:${v}%"></i></div><span>${v}%${d?` <b style="color:${d>0?"#2e9e5b":"#d33"}">${d>0?"▲":"▼"}${Math.abs(d)}</b>`:""}</span>`}
-function drawMsgs(){const el=$("#msgs");if(!el)return;const h=S.chats[ui.sid]||[];
+function loveHtml(){if(!String(ui.sid).startsWith("c:"))return "";const v=Math.round(S.love[ui.sid]??15),d=S.ld[ui.sid]||0;return `<span>💗 ${lblv(v)}</span><div class="lb"><i style="width:${v}%"></i></div><span>${v}/100${d?` <b style="color:${d>0?"#2e9e5b":"#d33"}">${d>0?"▲":"▼"}${Math.abs(d)}</b>`:""}</span>`}
+function drawMsgs(keep){const el=$("#msgs");if(!el)return;const h=S.chats[ui.sid]||[],isC=String(ui.sid).startsWith("c:"),st=el.scrollTop,P=S.profile,tc=isC?chars.find(x=>x.id===String(ui.sid).slice(2)):null;
  el.innerHTML=h.map((m,i)=>{
-  if(m.who==="You")return `<div class="turn me"><div class="who">${esc(pname())}</div><div class="txt">${fx(m.text)}</div></div>`;
+  if(m.who==="You")return `<div class="mr me">${av(P,"sm")}<div class="b">${fx(m.text)}</div></div>`;
   if(m.who==="Narrator")return `<div class="turn nar">${i===0?`<div class="who">🎬 Tình huống mở đầu</div>`:""}<div class="txt act">${fx(m.text)}</div></div>`;
-  const c=chars.find(c=>c.name===m.who);
-  return `<div class="turn" style="--c:${ccol(c)}"><div class="who">${c?av(c,"sm"):""}${esc(m.who)}</div><div class="txt">${fx(m.text)}</div></div>`}).join("")+(busy?`<div class="turn nar"><span class="dots"><span></span><span></span><span></span></span></div>`:"");
- const lv=$("#love");if(lv)lv.innerHTML=loveHtml();el.scrollTop=el.scrollHeight}
+  const c=chars.find(c=>c.name===m.who),open=ui.th&&ui.th[i];
+  return `<div class="mr">${c?av(c,"sm"):`<div class="av sm" style="background:var(--ac2)">🎭</div>`}<div class="b">${isC?"":`<small style="display:block;color:${ccol(c)};font-weight:600">${esc(m.who)}</small>`}${fx(m.text)}</div></div>`+(m.th?`<div style="margin-left:40px"><button class="chip" data-a="th" data-i="${i}" style="font-size:13px">💭 Suy nghĩ thầm kín ${open?"▴":"▾"}</button>${open?`<div class="thb"><i>${esc(m.th)}</i></div>`:""}</div>`:"")}).join("")+(busy?`<div class="mr">${tc?av(tc,"sm"):`<div class="av sm" style="background:var(--ac2)">🎭</div>`}<div class="b"><span class="dots"><span></span><span></span><span></span></span></div></div>`:"");
+ const lv=$("#love");if(lv)lv.innerHTML=loveHtml();el.scrollTop=keep?st:el.scrollHeight}
 
 async function sample(prompt,system){const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,system})});if(!r.ok)throw{code:r.status};return r.json()}
 
@@ -183,13 +193,13 @@ async function ask(s){
 6. Luôn viết trọn câu, trọn ý. Thỉnh thoảng kết bằng một câu hỏi hoặc tình huống để người chơi đáp lại.
 7. Dùng ngôn ngữ người chơi đang dùng (mặc định tiếng Việt).
 ${single?"ĐỊNH DẠNG: chỉ viết lời của nhân vật, KHÔNG ghi tên ở đầu.":"ĐỊNH DẠNG: viết 1–4 khối; mỗi khối bắt đầu bằng «Tên: » (đúng tên nhân vật bên dưới) hoặc «Narrator: » cho đoạn dẫn truyện ngắn. Một khối có thể gồm nhiều câu."}
-${love!=null?`ĐỘ YÊU THÍCH CỦA NHÂN VẬT DÀNH CHO NGƯỜI CHƠI: ${love}/100 (${lblv(love)}). Thái độ, xưng hô và mức thân mật phải khớp đúng mức này; ban đầu là người lạ nên KHÔNG được thân thiết hay yêu đương quá nhanh. Ở cuối câu trả lời, thêm đúng một thẻ [[love:+N]] hoặc [[love:-N]] (N từ 0 đến 5) đánh giá lượt nhắn vừa rồi của người chơi: cộng khi họ hành xử hợp tính cách, giá trị của nhân vật và hợp mạch cốt truyện; trừ khi họ thô lỗ, phá vai, ép buộc, vô lý hoặc lệch cốt truyện; [[love:+0]] nếu bình thường. Rất khó để được cộng quá +2 trong một lượt.\n`:""}BỐI CẢNH: ${s.title} — ${s.premise}
+${love!=null?`ĐỘ YÊU THÍCH CỦA NHÂN VẬT DÀNH CHO NGƯỜI CHƠI: ${love}/100 (${lblv(love)}). Thái độ, xưng hô và mức thân mật phải khớp đúng mức này; ban đầu là người lạ nên KHÔNG được thân thiết hay yêu đương quá nhanh. Ở cuối câu trả lời, thêm đúng một thẻ [[love:+N]] hoặc [[love:-N]] (N từ 0 đến 5) đánh giá lượt nhắn vừa rồi của người chơi: cộng khi họ hành xử hợp tính cách, giá trị của nhân vật và hợp mạch cốt truyện; trừ khi họ thô lỗ, phá vai, ép buộc, vô lý hoặc lệch cốt truyện; [[love:+0]] nếu bình thường. Rất khó để được cộng quá +2 trong một lượt. Ngay trước thẻ love, thêm một thẻ [[thought: ...]] chứa suy nghĩ thầm kín của nhân vật (1–2 câu, ngôi thứ nhất, điều nhân vật không nói ra, phản ánh đúng mức yêu thích hiện tại).\n`:""}BỐI CẢNH: ${s.title} — ${s.premise}
 NGƯỜI CHƠI: ${pn}
 NHÂN VẬT:
 ${cast.map(sheet).join("\n")||"(không có – chỉ dùng Narrator)"}`;
  const user=`${mem.text?"TÓM TẮT PHẦN TRƯỚC:\n"+mem.text+"\n\n":""}${hist?"HỘI THOẠI GẦN ĐÂY:\n"+hist+"\n\nHãy viết lượt đáp tiếp theo.":"Cuộc trò chuyện chưa bắt đầu. Hãy viết lời mở đầu: nhân vật chủ động bắt chuyện với người chơi theo đúng bối cảnh."}`;
- try{const r=await sample(user,sys);let txt=r.text.trim();const mm=txt.match(/\[\[\s*love\s*:\s*([+-]?\d+)\s*\]\]/i);txt=txt.replace(/\[\[[^\]]*\]\]/g,"").trim();if(mm&&isC&&h.length&&h[h.length-1].who==="You"){const d=Math.max(-8,Math.min(5,parseInt(mm[1],10)||0));S.love[s.id]=Math.max(0,Math.min(100,love+d));S.ld[s.id]=d}
-  if(single){const nm=cast[0].name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");S.chats[s.id].push({who:cast[0].name,text:txt.replace(new RegExp("^\\**"+nm+"\\**:\\s*"),"")})}
+ try{const r=await sample(user,sys);let txt=r.text.trim();const tm=txt.match(/\[\[\s*thought\s*:([\s\S]*?)\]\]/i),th=tm?tm[1].trim():"";const mm=txt.match(/\[\[\s*love\s*:\s*([+-]?\d+)\s*\]\]/i);txt=txt.replace(/\[\[[^\]]*\]\]/g,"").trim();if(mm&&isC&&h.length&&h[h.length-1].who==="You"){const d=Math.max(-8,Math.min(5,parseInt(mm[1],10)||0));S.love[s.id]=Math.max(0,Math.min(100,love+d));S.ld[s.id]=d}
+  if(single){const nm=cast[0].name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");S.chats[s.id].push({who:cast[0].name,text:txt.replace(new RegExp("^\\**"+nm+"\\**:\\s*"),""),th:isC?th:""})}
   else{const names=new Set(["Narrator",...cast.map(c=>c.name)]),out=[];
    txt.split("\n").forEach(l=>{l=l.trim();if(!l)return;const m=l.match(/^\**([^:*]{1,40})\**:\s*(.*)$/);
     if(m&&names.has(m[1].trim()))out.push({who:m[1].trim(),text:m[2]});else if(out.length)out[out.length-1].text+="\n"+l;else out.push({who:"Narrator",text:l})});
@@ -231,6 +241,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-tab]
  else if(a==="cback")go("chars");
  else if(a==="delchat"){if(confirm("Xoá đoạn chat này?")){delete S.chats[id];delete S.mem[id];delete S.last[id];delete S.love[id];delete S.ld[id];save();render()}}
  else if(a==="ins"){const i=$("#inp"),t=b.dataset.k==="a"?"**":'""',p=i.selectionStart??i.value.length;i.value=i.value.slice(0,p)+t+i.value.slice(i.selectionEnd??p);i.focus();i.setSelectionRange(p+1,p+1)}
+ else if(a==="th"){const i=+b.dataset.i;ui.th=ui.th||{};ui.th[i]=!ui.th[i];drawMsgs(true)}
  else if(a==="send")send();
  else if(a==="pemoji"){S.profile.emoji=b.dataset.e;save();render()}
  else if(a==="pcol"){S.profile.color=b.dataset.c;save();render()}
