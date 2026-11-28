@@ -78,7 +78,7 @@ async function put(c) { if (UR) return redis(["HSET", "chars2", c.id, JSON.strin
 async function del(id) { if (UR) return redis(["HDEL", "chars2", id]); writeFile((await all()).filter(x => x.id !== id)); }
 function clean(b) {
   const img = String(b.img || ""), color = String(b.color || "");
-  return { name: clip(b.name, 40), emoji: clip(b.emoji, 8), persona: clip(b.persona, 1000), back: clip(b.back, 1500),
+  return { name: clip(b.name, 40), emoji: clip(b.emoji, 8), persona: clip(b.persona, 1000), back: clip(b.back, 1500), scenario: clip(b.scenario, 2000), opening: clip(b.opening, 500),
     img: img.startsWith("data:image/") && img.length <= 40000 ? img : "", color: /^#[0-9a-f]{6}$/i.test(color) ? color : "" };
 }
 const owner = req => { const o = req.get("x-owner"); return o && o.length >= 8 ? hash(o) : null; };

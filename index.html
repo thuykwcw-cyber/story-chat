@@ -56,6 +56,10 @@ const emo=(a,cur)=>EMOJI.map(e=>`<button class="chip ${cur===e?"on":""}" data-a=
 function applyTheme(){const r=document.documentElement.style,c=S.theme;r.setProperty("--ac",c);r.setProperty("--me",c);r.setProperty("--ac2","color-mix(in srgb,"+c+" 18%,var(--bg))")}
 async function api(p,m="GET",b){const r=await fetch(p,{method:m,headers:{"Content-Type":"application/json","x-owner":S.owner},body:b?JSON.stringify(b):undefined});if(!r.ok)throw{code:r.status};return r.json()}
 async function loadChars(){try{chars=await api("/api/characters")}catch(e){}if(tab==="chars"&&!ui.edit)render()}
+const story=id=>{if(String(id).startsWith("c:")){const c=chars.find(x=>x.id===id.slice(2));return c&&{id,title:c.name,premise:c.scenario||"Trò chuyện và nhập vai tự nhiên theo đúng tính cách nhân vật.",opening:c.opening||"",cast:[c.id]}}return S.stories.find(x=>x.id===id)};
+async function openChat(id){await loadChars();if(!String(id).startsWith("c:")&&!story(id))return;let sid=id;const s=story(sid);if(!s)return alert("Không tìm thấy nhân vật.");tab="chat";ui={sid};
+ if(!S.chats[sid]?.length){S.chats[sid]=[];if(s.opening.trim())S.chats[sid].push({who:s.cast.length&&String(sid).startsWith("c:")?s.title:"Narrator",text:s.opening.trim()})}
+ render();if(!S.chats[sid].length)ask(s)}
 const pname=()=>S.profile.name.trim()||"Bạn";
 
 function nav(){const t=[["stories","📖","Truyện"],["chars","🎭","Nhân vật"],["me","🙂","Hồ sơ"]];
@@ -68,9 +72,9 @@ function render(){nav();const a=$("#app");
  else if(tab==="chat"){a.innerHTML=chatView();drawMsgs()}}
 
 /* ---- Nhân vật (đăng công khai ngay) ---- */
-function charList(){return `<h1>Nhân vật</h1><p class="mut">Nhân vật bạn tạo được đăng công khai ngay. Ai cũng dùng được trong truyện của mình.</p><button class="p" data-a="newchar">+ Tạo nhân vật</button><div style="height:12px"></div>`+
- (chars.length?chars.map(c=>`<div class="card"><div class="row">${av(c)}<div class="grow"><div class="t">${esc(c.name)} ${c.mine?'<span class="mut">· của bạn</span>':""}</div><div class="mut">${esc((c.persona||"").slice(0,100))}</div></div></div>
- ${c.mine?`<div class="row" style="margin-top:10px"><button class="s" data-a="editchar" data-id="${c.id}">Sửa</button><button class="s d" data-a="delchar" data-id="${c.id}">Xoá</button></div>`:""}</div>`).join(""):`<div class="empty">Chưa có nhân vật nào (hoặc server đang khởi động, đợi chút rồi thử lại).</div>`)}
+function charList(){return `<h1>Nhân vật</h1><p class="mut">Bấm ▶ Chơi để nhắn tin với nhân vật ngay. Nhân vật bạn tạo được đăng công khai, ai cũng chơi được.</p>${S.profile.name.trim()?"":`<div class="card"><div class="mut">Điền tên của bạn ở tab Hồ sơ để AI gọi đúng tên.</div><button class="s" data-tab="me" style="margin-top:8px">Điền hồ sơ</button></div>`}<button class="p" data-a="newchar">+ Tạo nhân vật</button><div style="height:12px"></div>`+
+ (chars.length?chars.map(c=>`<div class="card"><div class="row" data-a="pchar" data-id="${c.id}">${av(c)}<div class="grow"><div class="t">${esc(c.name)} ${c.mine?'<span class="mut">· của bạn</span>':""}</div><div class="mut">${esc((c.persona||"").slice(0,100))}</div></div></div>
+ <div class="row" style="margin-top:10px"><button class="p" data-a="pchar" data-id="${c.id}">▶ Chơi</button>${c.mine?`<button class="s" data-a="editchar" data-id="${c.id}">Sửa</button><button class="s d" data-a="delchar" data-id="${c.id}">Xoá</button>`:""}</div></div>`).join(""):`<div class="empty">Chưa có nhân vật nào (hoặc server đang khởi động, đợi chút rồi thử lại).</div>`)}
 function charForm(){const c=ui.edit;return `<h1>${c.id?"Sửa":"Tạo"} nhân vật</h1>
  <label>Ảnh (tuỳ chọn)</label><div class="row">${c.img?av(c,"lg"):""}<input type="file" id="f_img" accept="image/*" style="margin:0"></div>${c.img?`<button class="s" data-a="rmimg" style="margin:6px 0">Bỏ ảnh</button>`:""}
  <label style="display:block;margin-top:8px">Biểu tượng</label><div class="chips">${emo("emoji",c.emoji)}</div>
@@ -78,6 +82,8 @@ function charForm(){const c=ui.edit;return `<h1>${c.id?"Sửa":"Tạo"} nhân v�
  <label>Tên</label><input id="f_name" value="${esc(c.name)}" placeholder="VD: Minh Anh">
  <label>Tính cách &amp; cách nói chuyện</label><textarea id="f_persona" placeholder="Lạnh lùng, nói ngắn, hay mỉa mai nhưng thật ra quan tâm người khác...">${esc(c.persona)}</textarea>
  <label>Tiểu sử (công khai)</label><textarea id="f_back">${esc(c.back)}</textarea>
+ <label>Cốt truyện / tình huống khi mọi người bấm Chơi (tuỳ chọn)</label><textarea id="f_scn" placeholder="VD: Bạn là học sinh mới chuyển trường, gặp Minh Anh ở thư viện lúc nửa đêm...">${esc(c.scenario)}</textarea>
+ <label>Lời mở đầu của nhân vật (tuỳ chọn)</label><textarea id="f_open" style="min-height:60px">${esc(c.opening)}</textarea>
  <div class="row"><button class="p" data-a="savechar">Lưu &amp; đăng</button><button class="s" data-a="cancel">Huỷ</button></div>`}
 
 /* ---- Truyện ---- */
@@ -104,7 +110,7 @@ function profile(){const P=S.profile;return `<h1>Hồ sơ của bạn</h1><p cla
  <h2>💾 Sao lưu</h2><div class="card"><div class="mut" style="margin-bottom:8px">Lưu hồ sơ, truyện và đoạn chat ra file để không bao giờ mất.</div><div class="row"><button class="s" data-a="export">Xuất file</button><label style="border:1px solid var(--ac);border-radius:10px;padding:8px 14px;color:var(--ac);margin:0;font-size:15px">Nhập file<input type="file" id="f_imp" accept=".json" hidden></label></div></div>`}
 
 /* ---- Chat ---- */
-function chatView(){const s=S.stories.find(x=>x.id===ui.sid);return `<div id="chat"><div class="row"><button class="s" data-a="back">←</button><div class="grow t">${esc(s.title)}</div><button class="s" data-a="regen">↻</button><button class="s" data-a="restart">Chơi lại</button></div>
+function chatView(){const s=story(ui.sid);return `<div id="chat"><div class="row"><button class="s" data-a="back">←</button><div class="grow t">${esc(s.title)}</div><button class="s" data-a="regen">↻</button><button class="s" data-a="restart">Chơi lại</button></div>
  <div id="msgs"></div><div class="bar"><input id="inp" placeholder="Nhắn tin…" autocomplete="off"><button class="p" data-a="send">Gửi</button></div></div>`}
 function drawMsgs(){const el=$("#msgs");if(!el)return;const h=S.chats[ui.sid]||[];
  el.innerHTML=h.map(m=>{
@@ -144,10 +150,10 @@ Write the next lines now.`;
    S.chats[s.id].push(m?{who:m[1].trim(),text:m[2].replace(/\*\*/g,"")}:{who:"Narrator",text:l})});
  }catch(e){S.chats[s.id].push({who:"Narrator",text:"(AI chưa trả lời được: lỗi "+(e.code||"mạng")+". Bấm ↻ để thử lại.)"})}
  busy=false;save();drawMsgs()}
-async function send(){if(busy)return;const i=$("#inp"),v=i.value.trim();if(!v)return;const s=S.stories.find(x=>x.id===ui.sid);
+async function send(){if(busy)return;const i=$("#inp"),v=i.value.trim();if(!v)return;const s=story(ui.sid);
  S.chats[s.id].push({who:"You",text:v});i.value="";save();drawMsgs();await ask(s);$("#inp")?.focus()}
 
-function keep(){const m={f_name:"name",f_persona:"persona",f_back:"back",f_title:"title",f_premise:"premise",f_open:"opening"};
+function keep(){const m={f_name:"name",f_persona:"persona",f_back:"back",f_title:"title",f_premise:"premise",f_open:"opening",f_scn:"scenario"};
  for(const k in m){const el=document.getElementById(k);if(el&&ui.edit)ui.edit[m[k]]=el.value}}
 function pic(f,cb){const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const z=128,cv=document.createElement("canvas");cv.width=cv.height=z;const m=Math.min(im.width,im.height);cv.getContext("2d").drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,z,z);URL.revokeObjectURL(u);cb(cv.toDataURL("image/jpeg",.75))};im.src=u}
 
@@ -160,7 +166,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-tab]
  else if(a==="ccol"){keep();ui.edit.color=b.dataset.c;render()}
  else if(a==="rmimg"){keep();delete ui.edit.img;render()}
  else if(a==="savechar"){keep();const c=ui.edit;if(!c.name.trim()||!c.persona.trim())return alert("Cần có tên và tính cách.");
-  const body={name:c.name,emoji:c.emoji,persona:c.persona,back:c.back,img:c.img||"",color:c.color};
+  const body={name:c.name,emoji:c.emoji,persona:c.persona,back:c.back,img:c.img||"",color:c.color,scenario:c.scenario||"",opening:c.opening||""};
   try{c.id?await api("/api/characters/"+c.id,"PUT",body):await api("/api/characters","POST",body);await loadChars();go("chars")}catch(err){alert("Không đăng được ("+(err.code||"lỗi mạng")+"). Thử lại sau nhé.")}}
  else if(a==="delchar"){if(confirm("Xoá nhân vật này?")){try{await api("/api/characters/"+id,"DELETE");await loadChars()}catch(err){alert("Không xoá được.")}}}
  else if(a==="newstory")go("stories",{edit:{id:uid(),title:"",premise:"",opening:"",cast:[]}});
@@ -170,12 +176,11 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-tab]
   const i=S.stories.findIndex(x=>x.id===s.id);i<0?S.stories.push(s):S.stories[i]=s;save();go("stories")}
  else if(a==="delstory"){if(confirm("Xoá truyện và đoạn chat này?")){S.stories=S.stories.filter(s=>s.id!==id);delete S.chats[id];delete S.mem[id];save();render()}}
  else if(a==="cancel")go(tab);
- else if(a==="play"){await loadChars();const s=S.stories.find(x=>x.id===id);tab="chat";ui={sid:id};
-  if(!S.chats[id]?.length){S.chats[id]=[];if(s.opening.trim())S.chats[id].push({who:"Narrator",text:s.opening.trim()})}
-  render();if(!S.chats[id].length||s.opening.trim()&&S.chats[id].length===1&&s.cast.length)ask(s)}
- else if(a==="back")go("stories");
- else if(a==="restart"){if(confirm("Chơi lại từ đầu?")){delete S.chats[ui.sid];delete S.mem[ui.sid];save();go("stories")}}
- else if(a==="regen"){if(busy)return;const s=S.stories.find(x=>x.id===ui.sid),h=S.chats[s.id];while(h.length>1&&h[h.length-1].who!=="You")h.pop();save();drawMsgs();ask(s)}
+ else if(a==="play")openChat(id);
+ else if(a==="pchar")openChat("c:"+id);
+ else if(a==="back")go(String(ui.sid).startsWith("c:")?"chars":"stories");
+ else if(a==="restart"){if(confirm("Chơi lại từ đầu?")){delete S.chats[ui.sid];delete S.mem[ui.sid];save();go(String(ui.sid).startsWith("c:")?"chars":"stories")}}
+ else if(a==="regen"){if(busy)return;const s=story(ui.sid),h=S.chats[s.id];while(h.length>1&&h[h.length-1].who!=="You")h.pop();save();drawMsgs();ask(s)}
  else if(a==="send")send();
  else if(a==="pemoji"){S.profile.emoji=b.dataset.e;save();render()}
  else if(a==="pcol"){S.profile.color=b.dataset.c;save();render()}
