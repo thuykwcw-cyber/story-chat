@@ -83,6 +83,7 @@ async function openChat(id){await loadChars();
   if(s.scene&&s.scene.trim())S.chats[id].push({who:"Narrator",text:s.scene.trim()});
   if(s.opening.trim())S.chats[id].push({who:isC?s.title:"Narrator",text:s.opening.trim()});else need=true}
  S.last[id]=Date.now();save();render();if(need)ask(s)}
+const fx=t=>String(t).split(/(\*[^*]+\*|"[^"]+"|“[^”]+”)/).map(p=>p[0]==="*"&&p.length>2?`<span class="act">${esc(p.slice(1,-1))}</span>`:/^["“]/.test(p)&&p.length>2?`<span class="say">${esc(p)}</span>`:esc(p)).join("");
 const pname=()=>S.profile.name.trim()||"Bạn";
 
 function nav(){const cur=tab==="chars"?(ui.edit&&!ui.edit.id?"new":"chars"):tab==="chat"?"chars":tab;
